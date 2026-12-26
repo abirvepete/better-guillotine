@@ -3,6 +3,8 @@ local RenderModule = {}
 local game = Game()
 
 local BODY_HALO_ANM2 = "gfx/better_guillotine/body_halo.anm2"
+local HEAD_SHADOW_ANM2 = "gfx/better_guillotine/head_shadow.anm2"
+local DARK_PRINCES_CROWN_PNG = "gfx/items/collectibles/collectibles_442_darkprincescrown.png"
 
 local EXTRA_ANM2 = {
     inv_crown  = "gfx/better_guillotine/over_inv_crown.anm2",
@@ -24,16 +26,29 @@ local EYE_ANM2 = {
 function RenderModule.Create(Utils)
     local Render = {}
 
-    -- 懒加载自定义 Sprite，避免反复 IO
     local sprites = {
         body = {},
         eye = {},
+        shadow = nil,
     }
 
-    -- 记录上次打印单/多头状态变化、里骨举起状态及兼容道具状态，避免日志刷屏
     local lastLoggedMode = {}
     local lastTFHeldState = {}
     local lastCompatState = {}
+    local lastSpriteUpdateFrame = -1
+
+    -- =========================================================
+    -- 1. 精灵懒加载与更新工具函数（全部前置定义，避免 nil 前向调用）
+    -- =========================================================
+    local function getShadowSprite()
+        if not sprites.shadow then
+            local sp = Sprite()
+            sp:Load(HEAD_SHADOW_ANM2, true)
+            sp:Play("Idle", true)
+            sprites.shadow = sp
+        end
+        return sprites.shadow
+    end
 
     local function getHaloSprite()
         if not sprites.body.halo then
@@ -52,6 +67,11 @@ function RenderModule.Create(Utils)
         if not sprites.body[styleId] then
             local sp = Sprite()
             sp:Load(path, true)
+            if styleId == "inv_crown" then
+                -- 直接加载恶魔房原版道具「黑王冠」(Dark Prince's Crown, #442) 贴图并倒置
+                sp:ReplaceSpritesheet(0, DARK_PRINCES_CROWN_PNG)
+                sp:LoadGraphics()
+            end
             sp:Play("Idle", true)
             sprites.body[styleId] = sp
         end
@@ -65,7 +85,6 @@ function RenderModule.Create(Utils)
             sp:Load(path, true)
             if styleId == "vanilla" then
                 sp:Play("HeadDown", true)
-                -- 若原版动画未成功加载出有效动画名，自动回退到 Mod 内置眼罩
                 if not sp:IsLoaded() or sp:GetAnimation() ~= "HeadDown" then
                     Isaac.DebugString("[BetterGuillotine] vanilla blindfold fallback triggered, path=" .. tostring(path))
                     sp:Load(EYE_ANM2.blindfold, true)
@@ -82,7 +101,22 @@ function RenderModule.Create(Utils)
         return sprites.eye[styleId]
     end
 
-    -- 根据玩家当前头部朝向设置盖眼贴图动画与水平翻转
+    local function updateAnimatedSprites()
+        local f = game:GetFrameCount()
+        if f == lastSpriteUpdateFrame then return end
+        lastSpriteUpdateFrame = f
+        for _, sp in pairs(sprites.body) do
+            if sp and sp:IsLoaded() then
+                sp:Update()
+            end
+        end
+        for k, sp in pairs(sprites.eye) do
+            if type(sp) ~= "boolean" and sp and sp:IsLoaded() and k ~= "vanilla" then
+                sp:Update()
+            end
+        end
+    end
+
     local function applyEyeDirection(sprite, player, styleId)
         local dir = Direction.DOWN
         if player.GetHeadDirection then
@@ -90,7 +124,6 @@ function RenderModule.Create(Utils)
         end
 
         if styleId == "vanilla" then
-            -- 以撒原版 n014_blindfold.anm2 动画名：HeadDown / HeadUp / HeadLeft / HeadRight
             local anim = "HeadDown"
             local flipX = false
             if dir == Direction.UP then
@@ -103,7 +136,6 @@ function RenderModule.Create(Utils)
             if sprite:GetAnimation() ~= anim then
                 sprite:Play(anim, true)
             end
-            -- 若某套皮肤/版本缺少 HeadLeft，回退使用 HeadRight 并水平翻转
             if anim == "HeadLeft" and sprite:GetAnimation() ~= "HeadLeft" then
                 sprite:Play("HeadRight", true)
                 flipX = true
@@ -126,27 +158,29 @@ function RenderModule.Create(Utils)
         end
     end
 
-    -- 动态更新有动画帧的精灵（如泰拉大宝石闪光、宠物灯微光、科技X能量环）
-    local lastSpriteUpdateFrame = -1
-    local function updateAnimatedSprites()
-        local f = game:GetFrameCount()
-        if f == lastSpriteUpdateFrame then return end
-        lastSpriteUpdateFrame = f
-        for _, sp in pairs(sprites.body) do
-            if sp and sp:IsLoaded() then
-                sp:Update()
+    -- 计算断头台头在世界空间中的精确渲染位置（兼容里骨被举起时 body 抬升而 fam.PositionOffset 未同步）
+    local function getHeadWorldPos(player, fam)
+        local fOff = fam.PositionOffset or Vector.Zero
+        if Utils.IsTaintedForgottenBody(player) and Utils.IsTaintedForgottenHeld(player) then
+            local bOff = player.PositionOffset or Vector.Zero
+            if fOff.Y > bOff.Y + 2 then
+                return fam.Position + Vector(fOff.X, bOff.Y)
             end
         end
-        for k, sp in pairs(sprites.eye) do
-            if type(sp) ~= "boolean" and sp and sp:IsLoaded() and k ~= "vanilla" then
-                sp:Update()
+        return fam.Position + fOff
+    end
+
+    -- 判断特殊角色在多头“仅无用头”模式下是否跳过发射头区分（均等对待所有环绕头）
+    local function resolveTargetHeadAlpha(player, config, isMulti, isFiringHead)
+        if isMulti and config.data.multiDimHeadMode == 2 then
+            if Utils.ShouldSkipBlindfold(player, config.data.skipSpecialMode) then
+                return 1.0
             end
         end
+        return config.GetHeadAlpha(isMulti, isFiringHead)
     end
 
     -- 判断某颗断头台头当前是否应该被盖眼
-    -- 1. 若使用了「剪刀」(Scissors c325) 且开启了 scissorsCoverGuillotine，则所有断头台头都不再射泪，全部盖眼
-    -- 2. 否则，多头模式下且开启 coverUnusedEyes，盖住非发射头
     local function shouldCoverHead(fam, player, config, isMulti, isFiringHead, compat)
         if Utils.ShouldSkipBlindfold(player, config.data.skipSpecialMode) then
             return false
@@ -161,7 +195,20 @@ function RenderModule.Create(Utils)
         return false
     end
 
-    -- 统一绘制某个无用断头台头的盖眼覆盖物
+    -- 绘制贴地柔和椭圆影子（用于被 BG_HiddenForDim 隐藏原版渲染的自绘断头台头）
+    local function renderHeadShadow(fam, player, alpha)
+        local sp = getShadowSprite()
+        local fScale = fam.SpriteScale or Vector(1, 1)
+        local pScale = player.SpriteScale or Vector(1, 1)
+        local sx = math.max(0.5, math.min(1.6, (fScale.X or 1) * (pScale.X or 1)))
+        local sy = math.max(0.5, math.min(1.6, (fScale.Y or 1) * (pScale.Y or 1)))
+        sp.Scale = Vector(sx, sy)
+        sp.Color = Color(1, 1, 1, alpha, 0, 0, 0)
+        -- 影子始终贴在地面 fam.Position，不加抬升偏移 bOffY
+        sp:Render(Isaac.WorldToScreen(fam.Position), Vector.Zero, Vector.Zero)
+    end
+
+    -- 绘制盖眼覆盖物
     local function renderEyeCoverForHead(fam, player, config, alphaOverride)
         local styleId = config.GetBlindfoldStyleId()
         local sprite = getEyeSprite(styleId)
@@ -181,10 +228,9 @@ function RenderModule.Create(Utils)
         local screenPos = Isaac.WorldToScreen(worldPos)
 
         if useVanilla then
-            -- 实机像素校验：原版 n014_blindfold.anm2 直接渲染在 fam.Position+PositionOffset 即可严丝合缝盖住双眼
+            -- 实机像素校验：原版 n014_blindfold.anm2 直接渲染在 head worldPos 即可严丝合缝盖住双眼
             screenPos = screenPos + Vector(0, 0)
         else
-            -- 自定义贴图实测精确覆盖双眼（相对于 fam.Position，约 -18 逻辑像素）
             local eyeOffsetY = -18 * scaleY
             screenPos = screenPos + Vector(0, eyeOffsetY)
 
@@ -199,22 +245,13 @@ function RenderModule.Create(Utils)
         sprite:Render(screenPos, Vector.Zero, Vector.Zero)
     end
 
-    -- 计算断头台头在屏幕上的精确渲染位置（兼容里骨被举起时 body 被抬升而 fam.PositionOffset 未同步的问题）
-    local function getHeadWorldPos(player, fam)
-        local fOff = fam.PositionOffset or Vector.Zero
-        if Utils.IsTaintedForgottenBody(player) and Utils.IsTaintedForgottenHeld(player) then
-            local bOff = player.PositionOffset or Vector.Zero
-            -- 若断头台跟班自身的垂直偏移未跟随骨骸抬起，补齐骨骸抬起偏移
-            if fOff.Y > bOff.Y + 2 then
-                return fam.Position + Vector(fOff.X, bOff.Y)
-            end
-        end
-        return fam.Position + fOff
-    end
-
-    -- 真正的整头淡化渲染：临时修改 player Sprite 与 Color 的透明度后调用 RenderHead，再立刻还原
+    -- 真正的整头淡化渲染（含地面影子同步绘制）
     local function renderHeadWithAlpha(player, fam, alpha)
         if not player or not player.RenderHead then return end
+
+        -- 先画贴地影子（每个头都有对应影子！）
+        renderHeadShadow(fam, player, alpha)
+
         local pSprite = player:GetSprite()
         local savedSpColor = pSprite and pSprite.Color or nil
         local savedEntColor = player.Color
@@ -261,29 +298,29 @@ function RenderModule.Create(Utils)
         if player and player.SpriteScale then
             scale = (player.SpriteScale.Y or 1.0)
         end
-        if styleId == "inv_crown" or styleId == "arrow_down" or styleId == "gem_down" then
-            -- 位于正常情况下头顶的位置，像倒置箭头一样指向真实身体中心
+        if styleId == "inv_crown" then
+            -- 恶魔房原版黑王冠倒置，位于正常头顶高度向下指向身体
+            return Vector(0, -35 * scale + bob)
+        elseif styleId == "arrow_down" or styleId == "gem_down" then
             return Vector(0, -34 * scale + bob)
         elseif styleId == "ghost_head" then
-            -- 填补空缺的头部轮廓
             return Vector(0, -14 * scale)
         elseif styleId == "pet_lamp" then
-            -- 宠物灯填补空缺头部并轻柔摇曳
             local sway = math.cos(game:GetFrameCount() * 0.08) * 1.0
             return Vector(sway, -18 * scale + bob * 0.9)
         elseif styleId == "orb" then
-            -- 水晶球填补空缺头部并微微浮动
             return Vector(0, -18 * scale + bob * 0.9)
         end
         return Vector(0, -24 * scale)
     end
 
-    -- 应用头部透明度（单头 / 多头独立规则）及里骨可见性修复
+    -- =========================================================
+    -- 2. 对外回调接口
+    -- =========================================================
     function Render.UpdateHeadVisualState(fam, config)
         local player = fam.Player
         if not player then return end
 
-        -- 1. 里骨哥 / 里灵魂断头台可见性修复
         local data = fam:GetData()
         local shouldRescue = false
         if config.data.fixTaintedForgottenBug then
@@ -302,7 +339,6 @@ function RenderModule.Create(Utils)
             end
         end
 
-        -- 2. 判断当前是单头模式还是多头模式，以及该头是否为发射头
         local heads = Utils.GetGuillotineHeads(player)
         local isMulti = (#heads >= 2)
         local isFiringHead = true
@@ -311,11 +347,9 @@ function RenderModule.Create(Utils)
             isFiringHead = (firingHead and GetPtrHash(fam) == GetPtrHash(firingHead)) or false
         end
 
-        local targetAlpha = config.GetHeadAlpha(isMulti, isFiringHead)
+        local targetAlpha = resolveTargetHeadAlpha(player, config, isMulti, isFiringHead)
 
         if targetAlpha < 0.999 then
-            -- 实机验证：原版 Repentance+ 会忽略 fam.Color.A，故隐藏原跟班渲染并改由 OnPostPlayerRender 整头淡化绘制
-            -- （Entity.Visible = false 仅影响显示，不影响断头台碰撞伤害、挡子弹或发射眼泪）
             fam.Visible = false
             data.BG_HiddenForDim = true
             data.BG_TargetAlpha = targetAlpha
@@ -337,7 +371,6 @@ function RenderModule.Create(Utils)
         end
     end
 
-    -- 在 MC_POST_PLAYER_RENDER 中绘制身体指引（单头 / 多头完全独立）& 必要时执行里骨消失头兜底补画
     function Render.OnPostPlayerRender(player, config)
         if not player or Utils.IsCoopGhost(player) then return end
         if not Utils.IsNormalRenderMode() then return end
@@ -346,7 +379,6 @@ function RenderModule.Create(Utils)
         local heads = Utils.GetGuillotineHeads(player)
         local headCount = #heads
         if headCount == 0 then
-            -- 兜底：若里骨被举起期间连断头台跟班都暂时未查到，直接在里骨位置补画头部
             if config.data.fixTaintedForgottenBug and Utils.IsTaintedForgottenBody(player) and Utils.IsTaintedForgottenHeld(player) then
                 local pHash = GetPtrHash(player)
                 if lastTFHeldState[pHash] ~= "held_no_fam" then
@@ -364,7 +396,6 @@ function RenderModule.Create(Utils)
         local isMulti = (headCount >= 2)
         local mode = isMulti and "multi" or "single"
 
-        -- 单头 / 多头模式变化时打印一行调试日志
         local pHash = GetPtrHash(player)
         local modeKey = tostring(Utils.GetPlayerType(player)) .. ":" .. mode .. ":" .. tostring(headCount)
         if lastLoggedMode[pHash] ~= modeKey then
@@ -372,7 +403,6 @@ function RenderModule.Create(Utils)
             Isaac.DebugString("[BetterGuillotine] mode=" .. mode .. " heads=" .. tostring(headCount) .. " playerType=" .. tostring(Utils.GetPlayerType(player)))
         end
 
-        -- 检测头/体分离类道具共存（剪刀/粉色剪刀/扔头/以撒的心脏/超凡升天）并记录一次日志
         local compat = Utils.GetSplitCompatState(player)
         local hasTranscendence = player:HasCollectible(CollectibleType.COLLECTIBLE_TRANSCENDENCE)
         local compatKey = string.format(
@@ -392,12 +422,12 @@ function RenderModule.Create(Utils)
 
         updateAnimatedSprites()
 
-        -- A0. 自绘被“弱化头部显示”隐藏的断头台头（确保整个头+眼罩同步半透明）
+        -- A0. 自绘被“弱化头部显示”隐藏的断头台头（含地面影子 + 盖眼贴图同步半透明）
         local firingHead = isMulti and Utils.GetFiringHead(player, heads) or heads[1]
         for _, fam in ipairs(heads) do
             local fData = fam:GetData()
             local isFiringHead = (not isMulti) or (firingHead and GetPtrHash(fam) == GetPtrHash(firingHead)) or false
-            local targetAlpha = config.GetHeadAlpha(isMulti, isFiringHead)
+            local targetAlpha = resolveTargetHeadAlpha(player, config, isMulti, isFiringHead)
             if fData.BG_HiddenForDim and targetAlpha < 0.999 then
                 renderHeadWithAlpha(player, fam, targetAlpha)
                 if shouldCoverHead(fam, player, config, isMulti, isFiringHead, compat) then
@@ -406,7 +436,7 @@ function RenderModule.Create(Utils)
             end
         end
 
-        -- A. 双层指引渲染（身体中心光环 + 头顶倒置指引/补空缺头，单头/多头完全独立）
+        -- A. 双层指引渲染（身体中心光环 + 头顶倒置指引/补空缺头）
         local showHalo, extraStyleId, alpha = config.GetMarkerConfig(isMulti)
         local pScale = player.SpriteScale or Vector(1, 1)
         local clampSX = math.max(0.6, math.min(1.5, pScale.X))
@@ -430,9 +460,7 @@ function RenderModule.Create(Utils)
             end
         end
 
-        -- B. 里骨被举起时头部消失修复（直接补画，不再依赖 skippedFrames）
-        -- 注：RenderHead 的基准原点是玩家脚底地面位置（与 RenderBody 同原点），
-        -- 加上 PositionOffset 后即可准确落在断头台跟班/被举起骨骸头上，不额外乱加 -18。
+        -- B. 里骨被举起时头部消失修复（含地面影子同步 + 抬升偏移同步，无频闪、暂停常显）
         if config.data.fixTaintedForgottenBug and Utils.IsTaintedForgottenBody(player) then
             local isHeld = Utils.IsTaintedForgottenHeld(player)
             local prevHeld = lastTFHeldState[pHash]
@@ -454,8 +482,6 @@ function RenderModule.Create(Utils)
                 ))
             end
 
-            -- 关键修复：不再使用基于 game:GetFrameCount() 的 fallbackRenderedThisFrame 去重！
-            -- 并通过 getHeadWorldPos 同步里骨被举起时的垂直抬升偏移，避免头沉在里灵魂身体下方/内部。
             if isHeld then
                 for _, fam in ipairs(heads) do
                     local fData = fam:GetData()
@@ -463,13 +489,11 @@ function RenderModule.Create(Utils)
                         fam.Visible = true
                         if player.RenderHead then
                             local fWorld = getHeadWorldPos(player, fam)
-                            local fScreen = Isaac.WorldToScreen(fWorld)
-                            player:RenderHead(fScreen)
+                            player:RenderHead(Isaac.WorldToScreen(fWorld))
                         end
                     end
                 end
             else
-                -- 非举起态但仍被错误隐藏时同样兜底补画（排除本 Mod 主动隐藏的淡化头）
                 for _, fam in ipairs(heads) do
                     local fData = fam:GetData()
                     local sp = fam:GetSprite()
@@ -478,10 +502,10 @@ function RenderModule.Create(Utils)
                         or (sp and sp.Color and sp.Color.A <= 0.05)
                     if isInvisible then
                         fam.Visible = true
+                        renderHeadShadow(fam, player, 1.0)
                         if player.RenderHead then
                             local fWorld = getHeadWorldPos(player, fam)
-                            local fScreen = Isaac.WorldToScreen(fWorld)
-                            player:RenderHead(fScreen)
+                            player:RenderHead(Isaac.WorldToScreen(fWorld))
                         end
                     end
                 end
@@ -489,7 +513,6 @@ function RenderModule.Create(Utils)
         end
     end
 
-    -- 在 MC_POST_FAMILIAR_RENDER 中绘制无用头或被剪刀接管头的盖眼覆盖物
     function Render.OnPostFamiliarRender(fam, config)
         if not fam or fam.Variant ~= FamiliarVariant.GUILLOTINE then return end
         local fData = fam:GetData()
