@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<metadata>
+    <name>Better Guillotine (断头台优化)</name>
+    <directory>better_guillotine</directory>
+    <id></id>
+    <description>优化以撒道具「断头台」(Guillotine) 的视觉辨识度与兼容性，不改变原版射击数值与机制：
+- 单断头台：在身体中心显示特殊指引样式（王冠 / 光环 / 星标），明确真实碰撞箱位置
+- 多断头台：支持开关身体指引，动态精准识别真正发射眼泪的头，可选盖住其他无用头的眼睛（眼罩 / 闭眼）
+- 特殊角色兼容：表/里莉莉丝、表/里骨哥骨骸形态自动跳过盖眼；双子角色独立追踪
+- Bug 修复：修复里骨哥被举起时断头台头部消失的渲染问题
+- 额外选项：可弱化旋转头部显示、弱化身体指引显示；可选开启眼泪初始发射位置修正（将眼泪起点移回身体中心）
+- 完整支持 Mod Config Menu（无 MCM 时以默认配置正常运行）</description>
+    <version>1.0.0</version>
+    <visibility>Public</visibility>
+    <tag id="Lua"/>
+    <tag id="Tweaks"/>
+    <tag id="Graphics"/>
+</metadata>
