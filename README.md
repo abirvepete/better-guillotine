@@ -23,12 +23,17 @@ A *The Binding of Isaac: Repentance / Repentance+* Lua mod that improves visual 
   - 支持 `关闭` / **`仅无用头`**（保持发射头清晰，淡化其余头）/ `全部头`。
 
 ### 2. Custom Styles / 样式选择
-- **Body Center Markers / 身体指引样式（5 种）**：
-  - `Crown` / 王冠
-  - `Halo` / 光环
-  - `Star` / 星标
-  - `Large Gem` / 泰拉大宝石（悬浮微光红宝石）
-  - `Pet Lamp` / 宠物灯（暖黄微光小提灯）
+- **Body Center Halo / 身体中心光环（标出真实受击中心）**：
+  - Upgraded breathing golden-ivory precision hitbox halo (clean even with *Transcendence*).
+  - 精修两帧呼吸鎏金准星光环，直接作用于身体中心（《超凡升天》下也清晰）。
+- **Overhead / Head-Fill Markers / 头顶倒置指引与补空缺头（与光环自由搭配）**：
+  - `None` / 无
+  - `Inv. Crown` / 倒置黑王冠（原头顶向下指，模仿黑王冠倒置）
+  - `Down Arrow` / 向下箭头（原头顶向下指）
+  - `Gem Arrow` / 倒指大宝石（原头顶向下指，泰拉大红宝石风格）
+  - `Ghost Head` / 空心虚线头（补空缺头部位置）
+  - `Pet Lamp` / 宠物灯（补空缺头部位置，暖黄微光小提灯）
+  - `Crystal Orb` / 水晶球（补空缺头部位置）
 - **Unused Head Eye Covers / 盖眼样式（5 种）**：
   - `Vanilla` / 原版蒙眼布（直接调用游戏内置 `gfx/characters/n014_blindfold.anm2`）
   - `Custom` / 简约眼罩
@@ -48,7 +53,7 @@ A *The Binding of Isaac: Repentance / Repentance+* Lua mod that improves visual 
   - `All+Souls`: skips both Souls as well.
   - `Never`: covers unused heads on all characters.
 - **Split Head/Body Item Compatibility / 头体分离道具兼容**：
-  - **Scissors (`c325`)**, **Pinking Shears (`c107`)**, **Decap Attack (`c729`)**: never counted as Guillotine heads, never covered with blindfolds, and their tears are never redirected by the optional tear-origin tweak.
+  - **Scissors (`c325`)**, **Pinking Shears (`c107`)**, **Decap Attack (`c729`)**: never counted as Guillotine heads, never covered with blindfolds, and their tears are never redirected by the optional tear-origin tweak. Includes a toggle (`Cover on Scissors`, default ON) to cover the orbiting Guillotine head when Scissors disables its firing.
   - **Transcendence (`c20`)**, **Isaac's Heart (`c276`)**, **Jacob & Esau**, **Co-op**, **BFFS!**.
 - **Optional Tear Origin Tweak / 可选眼泪发射点修正（默认关闭）**：
   - Shifts normal Guillotine tears back to body center without altering velocity, damage, tears, range, or multi-shot spread; automatically skips Tractor Beam, Mom's Knife, Spirit Sword, Epic Fetus, and Ludovico Technique.

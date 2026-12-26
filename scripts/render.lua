@@ -2,12 +2,15 @@ local RenderModule = {}
 
 local game = Game()
 
-local BODY_ANM2 = {
-    crown = "gfx/better_guillotine/body_crown.anm2",
-    halo  = "gfx/better_guillotine/body_halo.anm2",
-    star  = "gfx/better_guillotine/body_star.anm2",
-    gem   = "gfx/better_guillotine/body_gem.anm2",
-    lamp  = "gfx/better_guillotine/body_lamp.anm2",
+local BODY_HALO_ANM2 = "gfx/better_guillotine/body_halo.anm2"
+
+local EXTRA_ANM2 = {
+    inv_crown  = "gfx/better_guillotine/over_inv_crown.anm2",
+    arrow_down = "gfx/better_guillotine/over_arrow.anm2",
+    gem_down   = "gfx/better_guillotine/over_gem_down.anm2",
+    ghost_head = "gfx/better_guillotine/head_ghost.anm2",
+    pet_lamp   = "gfx/better_guillotine/body_lamp.anm2",
+    orb        = "gfx/better_guillotine/head_orb.anm2",
 }
 
 local EYE_ANM2 = {
@@ -32,10 +35,23 @@ function RenderModule.Create(Utils)
     local lastTFHeldState = {}
     local lastCompatState = {}
 
-    local function getBodySprite(styleId)
+    local function getHaloSprite()
+        if not sprites.body.halo then
+            local sp = Sprite()
+            sp:Load(BODY_HALO_ANM2, true)
+            sp:Play("Idle", true)
+            sprites.body.halo = sp
+        end
+        return sprites.body.halo
+    end
+
+    local function getExtraSprite(styleId)
+        if not styleId or styleId == "none" then return nil end
+        local path = EXTRA_ANM2[styleId]
+        if not path then return nil end
         if not sprites.body[styleId] then
             local sp = Sprite()
-            sp:Load(BODY_ANM2[styleId] or BODY_ANM2.crown, true)
+            sp:Load(path, true)
             sp:Play("Idle", true)
             sprites.body[styleId] = sp
         end
@@ -128,13 +144,25 @@ function RenderModule.Create(Utils)
         end
     end
 
+    -- 判断某颗断头台头当前是否应该被盖眼
+    -- 1. 若使用了「剪刀」(Scissors c325) 且开启了 scissorsCoverGuillotine，则所有断头台头都不再射泪，全部盖眼
+    -- 2. 否则，多头模式下且开启 coverUnusedEyes，盖住非发射头
+    local function shouldCoverHead(fam, player, config, isMulti, isFiringHead, compat)
+        if Utils.ShouldSkipBlindfold(player, config.data.skipSpecialMode) then
+            return false
+        end
+        compat = compat or Utils.GetSplitCompatState(player)
+        if compat.hasScissorsFam and config.data.scissorsCoverGuillotine then
+            return true
+        end
+        if isMulti and not isFiringHead and config.data.coverUnusedEyes then
+            return true
+        end
+        return false
+    end
+
     -- 统一绘制某个无用断头台头的盖眼覆盖物
     local function renderEyeCoverForHead(fam, player, config, alphaOverride)
-        if not config.data.coverUnusedEyes then return end
-        if Utils.ShouldSkipBlindfold(player, config.data.skipSpecialMode) then
-            return
-        end
-
         local styleId = config.GetBlindfoldStyleId()
         local sprite = getEyeSprite(styleId)
         local useVanilla = (styleId == "vanilla" and not sprites.eye["vanilla_fallback"])
@@ -226,30 +254,28 @@ function RenderModule.Create(Utils)
         end
     end
 
-    -- 获取玩家身体指引相对于 player.Position 的偏移量
-    local function getIndicatorOffset(styleId, player)
-        local bob = math.sin(game:GetFrameCount() * 0.1) * 1.2
+    -- 获取头顶倒置指引 / 补空缺头部 相对于 player.Position 的偏移量
+    local function getExtraMarkerOffset(styleId, player)
+        local bob = math.sin(game:GetFrameCount() * 0.1) * 1.4
         local scale = 1.0
         if player and player.SpriteScale then
             scale = (player.SpriteScale.Y or 1.0)
         end
-        if styleId == "crown" then
-            -- 王冠顶在无头身体上方（颈部上方）
-            return Vector(0, -24 * scale + bob)
-        elseif styleId == "gem" then
-            -- 泰拉大宝石优雅悬浮在身体正上方
-            return Vector(0, -22 * scale + bob * 1.5)
-        elseif styleId == "lamp" then
-            -- 宠物灯微微摇曳悬浮在身体上方
-            local sway = math.cos(game:GetFrameCount() * 0.08) * 1.2
-            return Vector(sway, -22 * scale + bob * 1.4)
-        elseif styleId == "halo" then
-            -- 光环贴合真实碰撞中心
-            return Vector(0, -8 * scale)
-        else
-            -- 星标精准锁定碰撞中心
-            return Vector(0, -8 * scale)
+        if styleId == "inv_crown" or styleId == "arrow_down" or styleId == "gem_down" then
+            -- 位于正常情况下头顶的位置，像倒置箭头一样指向真实身体中心
+            return Vector(0, -34 * scale + bob)
+        elseif styleId == "ghost_head" then
+            -- 填补空缺的头部轮廓
+            return Vector(0, -14 * scale)
+        elseif styleId == "pet_lamp" then
+            -- 宠物灯填补空缺头部并轻柔摇曳
+            local sway = math.cos(game:GetFrameCount() * 0.08) * 1.0
+            return Vector(sway, -18 * scale + bob * 0.9)
+        elseif styleId == "orb" then
+            -- 水晶球填补空缺头部并微微浮动
+            return Vector(0, -18 * scale + bob * 0.9)
         end
+        return Vector(0, -24 * scale)
     end
 
     -- 应用头部透明度（单头 / 多头独立规则）及里骨可见性修复
@@ -374,24 +400,34 @@ function RenderModule.Create(Utils)
             local targetAlpha = config.GetHeadAlpha(isMulti, isFiringHead)
             if fData.BG_HiddenForDim and targetAlpha < 0.999 then
                 renderHeadWithAlpha(player, fam, targetAlpha)
-                if isMulti and not isFiringHead then
+                if shouldCoverHead(fam, player, config, isMulti, isFiringHead, compat) then
                     renderEyeCoverForHead(fam, player, config, targetAlpha)
                 end
             end
         end
 
-        -- A. 身体指引渲染（单头 / 多头各自读取独立开关、样式和透明度）
-        local showIndicator, styleId, alpha = config.GetIndicatorConfig(isMulti)
-        if showIndicator then
-            local sprite = getBodySprite(styleId)
-            local pScale = player.SpriteScale or Vector(1, 1)
+        -- A. 双层指引渲染（身体中心光环 + 头顶倒置指引/补空缺头，单头/多头完全独立）
+        local showHalo, extraStyleId, alpha = config.GetMarkerConfig(isMulti)
+        local pScale = player.SpriteScale or Vector(1, 1)
+        local clampSX = math.max(0.6, math.min(1.5, pScale.X))
+        local clampSY = math.max(0.6, math.min(1.5, pScale.Y))
+        local worldPos = player.Position + (player.PositionOffset or Vector.Zero)
+        local baseScreen = Isaac.WorldToScreen(worldPos)
 
-            sprite.Color = Color(1, 1, 1, alpha, 0, 0, 0)
-            sprite.Scale = Vector(math.max(0.6, math.min(1.5, pScale.X)), math.max(0.6, math.min(1.5, pScale.Y)))
+        if showHalo then
+            local haloSp = getHaloSprite()
+            haloSp.Color = Color(1, 1, 1, alpha, 0, 0, 0)
+            haloSp.Scale = Vector(clampSX, clampSY)
+            haloSp:Render(baseScreen + Vector(0, -8 * (pScale.Y or 1.0)), Vector.Zero, Vector.Zero)
+        end
 
-            local worldPos = player.Position + (player.PositionOffset or Vector.Zero)
-            local screenPos = Isaac.WorldToScreen(worldPos) + getIndicatorOffset(styleId, player)
-            sprite:Render(screenPos, Vector.Zero, Vector.Zero)
+        if extraStyleId and extraStyleId ~= "none" then
+            local extraSp = getExtraSprite(extraStyleId)
+            if extraSp then
+                extraSp.Color = Color(1, 1, 1, alpha, 0, 0, 0)
+                extraSp.Scale = Vector(clampSX, clampSY)
+                extraSp:Render(baseScreen + getExtraMarkerOffset(extraStyleId, player), Vector.Zero, Vector.Zero)
+            end
         end
 
         -- B. 里骨被举起时头部消失修复（直接补画，不再依赖 skippedFrames）
@@ -453,7 +489,7 @@ function RenderModule.Create(Utils)
         end
     end
 
-    -- 在 MC_POST_FAMILIAR_RENDER 中绘制无用头的盖眼覆盖物（仅多头且未被整头淡化分支自绘时）
+    -- 在 MC_POST_FAMILIAR_RENDER 中绘制无用头或被剪刀接管头的盖眼覆盖物
     function Render.OnPostFamiliarRender(fam, config)
         if not fam or fam.Variant ~= FamiliarVariant.GUILLOTINE then return end
         local fData = fam:GetData()
@@ -462,16 +498,18 @@ function RenderModule.Create(Utils)
         if fData.BG_HiddenForDim then return end
         if not Utils.IsNormalRenderMode() then return end
         if not fam.Visible then return end
-        if not config.data.coverUnusedEyes then return end
 
         local player = fam.Player
         if not player or Utils.IsCoopGhost(player) then return end
 
         local heads = Utils.GetGuillotineHeads(player)
-        if #heads < 2 then return end
+        if #heads == 0 then return end
 
-        local firingHead = Utils.GetFiringHead(player, heads)
-        if not firingHead or GetPtrHash(fam) == GetPtrHash(firingHead) then
+        local isMulti = (#heads >= 2)
+        local firingHead = isMulti and Utils.GetFiringHead(player, heads) or heads[1]
+        local isFiringHead = (not isMulti) or (firingHead and GetPtrHash(fam) == GetPtrHash(firingHead)) or false
+
+        if not shouldCoverHead(fam, player, config, isMulti, isFiringHead) then
             return
         end
 

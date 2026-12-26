@@ -8,12 +8,15 @@ ConfigModule.LANGUAGE_MODES = {
     { id = "en",   zh = "English",       en = "English" },
 }
 
-ConfigModule.INDICATOR_STYLES = {
-    { id = "crown", zh = "王冠",       en = "Crown" },
-    { id = "halo",  zh = "光环",       en = "Halo" },
-    { id = "star",  zh = "星标",       en = "Star" },
-    { id = "gem",   zh = "泰拉大宝石", en = "Large Gem" },
-    { id = "lamp",  zh = "宠物灯",     en = "Pet Lamp" },
+-- 头顶倒置指引 / 补空缺头部 样式（可与身体中心光环自由组合）
+ConfigModule.EXTRA_MARKER_STYLES = {
+    { id = "none",       zh = "无",           en = "None" },
+    { id = "inv_crown",  zh = "倒置黑王冠",   en = "Inv. Crown" },
+    { id = "arrow_down", zh = "向下箭头",     en = "Down Arrow" },
+    { id = "gem_down",   zh = "倒指大宝石",   en = "Gem Arrow" },
+    { id = "ghost_head", zh = "空心虚线头",   en = "Ghost Head" },
+    { id = "pet_lamp",   zh = "宠物灯(补头)", en = "Pet Lamp" },
+    { id = "orb",        zh = "水晶球(补头)", en = "Crystal Orb" },
 }
 
 ConfigModule.BLINDFOLD_STYLES = {
@@ -39,45 +42,47 @@ ConfigModule.SKIP_SPECIAL_MODES = {
 ConfigModule.DEFAULT_CONFIG = {
     language = 1,                  -- 1: 自动(跟随MCM，默认中文), 2: 中文, 3: 英文
 
-    -- ========== 单头模式（仅 #heads == 1 时生效）==========
-    singleShowIndicator = true,    -- 显示身体中心指引
-    singleIndicatorStyle = 1,      -- 1: 王冠, 2: 光环, 3: 星标
+    -- ========== 单头模式（仅 #heads == 1 且未被剪刀接管时生效）==========
+    singleShowHalo = true,         -- 显示精修身体中心光环
+    singleExtraMarker = 2,         -- 1:无, 2:倒置黑王冠, 3:向下箭头, 4:倒指大宝石, 5:空心虚线头, 6:宠物灯, 7:水晶球
     singleDimHead = false,         -- 弱化旋转头部显示
     singleHeadAlpha = 50,          -- 20 ~ 100 (%)
-    singleDimIndicator = false,    -- 弱化身体指引显示
+    singleDimIndicator = false,    -- 弱化单头指引（光环+头顶/补头标）
     singleIndicatorAlpha = 50,     -- 20 ~ 100 (%)
 
-    -- ========== 多头模式（仅 #heads >= 2 时生效）==========
-    multiShowIndicator = false,    -- 默认关闭：多头围绕身体旋转本身能定位中心
-    multiIndicatorStyle = 1,       -- 1: 王冠, 2: 光环, 3: 星标
-    multiDimIndicator = false,     -- 弱化多头身体指引
+    -- ========== 多头模式（#heads >= 2 时生效）==========
+    multiShowHalo = false,         -- 默认关闭：多头围绕身体旋转已能定位中心
+    multiExtraMarker = 1,          -- 默认无
+    multiDimIndicator = false,     -- 弱化多头指引
     multiIndicatorAlpha = 50,      -- 20 ~ 100 (%)
     multiDimHeadMode = 1,          -- 1: 关闭, 2: 仅无用头, 3: 全部头
     multiHeadAlpha = 50,           -- 20 ~ 100 (%)
     coverUnusedEyes = true,        -- 盖住非发射眼泪的无用头眼睛
-    blindfoldStyle = 1,            -- 1: 原版蒙眼布, 2: 简约眼罩, 3: 闭眼
+    blindfoldStyle = 1,            -- 1: 原版蒙眼布, 2: 简约眼罩, 3: 闭眼, 4: 科技1, 5: 科技X
     skipSpecialMode = 1,           -- 1: 智能跳过(莉莉丝/骨骸), 2: 含灵魂全部跳过, 3: 不跳过
 
     -- ========== 通用与修复 ==========
+    scissorsCoverGuillotine = true,-- 使用「剪刀」后断头台头不再射泪，是否给其盖眼
     fixTearOrigin = false,         -- 眼泪发射初始位置移回身体中心（不改数值）
     fixTaintedForgottenBug = true, -- 修复里骨被举起时头消失 Bug
 }
 
--- 旧版存档字段迁移映射
+-- 旧版存档字段平滑迁移
 local LEGACY_KEY_MAP = {
-    showSingleIndicator = "singleShowIndicator",
-    indicatorStyle = "singleIndicatorStyle",
+    showSingleIndicator = "singleShowHalo",
+    singleShowIndicator = "singleShowHalo",
+    showMultiIndicator = "multiShowHalo",
+    multiShowIndicator = "multiShowHalo",
     dimHeads = "singleDimHead",
     headAlpha = "singleHeadAlpha",
     dimIndicator = "singleDimIndicator",
     indicatorAlpha = "singleIndicatorAlpha",
-    showMultiIndicator = "multiShowIndicator",
 }
 
 local LOCALES = {
     zh = {
         catName = "断头台优化",
-        catInfo = "单头模式与多头模式完全独立生效，不改变原版射击数值与伤害。",
+        catInfo = "单头与多头模式独立生效；身体光环与头顶/补头标记可自由搭配。",
         subSingle = "单头模式",
         subMulti = "多头模式",
         subExtra = "通用与修复",
@@ -94,57 +99,60 @@ local LOCALES = {
 
         -- 单头模式
         titleSingleRule = "仅 1 个断头台时生效",
-        singleNote = "单头旋转易迷失真实身体位置，推荐开启指引。",
-        singleShowIndicator = "身体中心指引",
-        singleShowIndicatorInfo = "单头模式下，在真实受击身体处显示指引标记。",
-        singleIndicatorStyle = "单头指引样式",
-        singleIndicatorStyleInfo = "王冠/泰拉大宝石/宠物灯：悬浮于身体上方；光环/星标：贴合受击中心。",
+        singleNote = "光环标身体中心；头顶/补头可自由搭配。",
+        singleShowHalo = "身体中心光环",
+        singleShowHaloInfo = "精修鎏金准星光环直接作用于身体中心，超凡升天下也清晰。",
+        singleExtraMarker = "头顶/补头样式",
+        singleExtraMarkerInfo = "头顶：倒置黑王冠/向下箭头/倒指大宝石；补头：空心虚线头/宠物灯/水晶球。",
         singleDimHead = "弱化头部显示",
-        singleDimHeadInfo = "仅单头模式下生效：降低旋转头部的透明度。",
+        singleDimHeadInfo = "仅单头模式下生效：真正将整个旋转头部淡化。",
         singleHeadAlpha = "单头透明度",
         singleHeadAlphaInfo = "需开启单头「弱化头部显示」才生效，范围 20%~100%。",
         singleDimIndicator = "弱化身体指引",
-        singleDimIndicatorInfo = "仅单头模式下生效：降低身体指引的透明度。",
+        singleDimIndicatorInfo = "仅单头模式下生效：同时降低光环与头顶/补头透明度。",
         singleIndicatorAlpha = "单头指引透明度",
         singleIndicatorAlphaInfo = "需开启单头「弱化身体指引」才生效，范围 20%~100%。",
 
         -- 多头模式
         titleMultiRule = "2 个及以上断头台时生效",
-        multiNote = "多头围身旋转已可传达中心，本页设置独立于单头。",
-        multiShowIndicator = "多头时显示指引",
-        multiShowIndicatorInfo = "默认关闭。多头本身能定位身体中心，开启后独立于单头。",
-        multiIndicatorStyle = "多头指引样式",
-        multiIndicatorStyleInfo = "仅在开启「多头时显示指引」时生效。",
+        multiNote = "多头围身旋转已可传达中心，本页独立于单头。",
+        multiShowHalo = "多头身体光环",
+        multiShowHaloInfo = "默认关闭。多头本身能定位身体中心，开启后独立于单头。",
+        multiExtraMarker = "多头头顶/补头",
+        multiExtraMarkerInfo = "独立于单头模式的头顶倒置指引或补头样式。",
         multiDimIndicator = "弱化多头指引",
-        multiDimIndicatorInfo = "仅多头模式下生效：降低身体指引透明度。",
+        multiDimIndicatorInfo = "仅多头模式下生效：降低多头光环与头顶/补头透明度。",
         multiIndicatorAlpha = "多头指引透明度",
         multiIndicatorAlphaInfo = "需开启「弱化多头指引」才生效，范围 20%~100%。",
         coverUnusedEyes = "盖住无用头眼睛",
-        coverUnusedEyesInfo = "多头时只有1个头发射眼泪，其余头覆盖眼罩/闭眼标记。",
+        coverUnusedEyesInfo = "多头时只有1个头发射眼泪，其余头覆盖眼罩/科技镜。",
         blindfoldStyle = "盖眼样式",
         blindfoldStyleInfo = "原版蒙眼布(n014)/简约眼罩/闭眼/科技1/科技X。",
         multiDimHeadMode = "弱化多头显示",
-        multiDimHeadModeInfo = "仅无用头：保持发射头清晰，弱化非发射头；全部头：全部变淡。",
+        multiDimHeadModeInfo = "仅无用头：保持发射头清晰，整头淡化非发射头；全部头：全部淡化。",
         multiHeadAlpha = "多头透明度",
         multiHeadAlphaInfo = "需将「弱化多头显示」设为非关闭才生效，范围 20%~100%。",
         skipSpecialMode = "特殊角色跳过盖眼",
         skipSpecialModeInfo = "智能：跳过表/里莉莉丝和表/里骨骸；含灵魂：连表/里灵魂也跳过；不跳过：全部盖眼。",
 
         -- 通用与修复
+        titleCompat = "道具兼容",
+        scissorsCoverGuillotine = "剪刀时盖住断头台",
+        scissorsCoverGuillotineInfo = "使用「剪刀」(c325)后围绕身体的断头台头无法射泪，开启后盖住其眼睛。",
         titleTear = "额外优化（通用）",
         fixTearOrigin = "修正眼泪发射位置",
-        fixTearOriginInfo = "将断头台普通眼泪的初始生成位置移回身体中心，不改变伤害/射速/射程等任何属性。",
+        fixTearOriginInfo = "将断头台普通眼泪的初始生成位置移回身体中心，不改变伤害/射速/射程等属性。",
         tearNote1 = "提示：默认关闭，按个人手感开启。",
-        tearNote2 = "自动跳过：牵引光束/妈刀/魂剑/史诗胎儿/鲁多",
+        tearNote2 = "自动跳过：剪刀/扔头/牵引/妈刀/魂剑/史诗胎儿/鲁多",
         titleBug = "Bug 修复",
         fixTaintedForgottenBug = "修复里骨头消失",
-        fixTaintedForgottenBugInfo = "修复里骨哥被里灵魂举起时断头台头部消失的渲染Bug。",
+        fixTaintedForgottenBugInfo = "修复里骨哥被里灵魂举起时断头台头部消失与偏移问题。",
         resetLabel = "恢复默认设置",
         resetInfo = "将本 Mod 所有选项重置为默认值。",
     },
     en = {
         catName = "Better Guillotine",
-        catInfo = "Independent rules for single and multi-head Guillotine.$newlineDoes not alter stats or shooting.",
+        catInfo = "Independent single/multi rules.$newlineBody halo pairs with overhead or head-fill.",
         subSingle = "Single Head",
         subMulti = "Multi-Head",
         subExtra = "Extra & Fixes",
@@ -161,31 +169,31 @@ local LOCALES = {
 
         -- Single Head
         titleSingleRule = "Single Head (1)",
-        singleNote = "Independent rules for 1 head.",
-        singleShowIndicator = "Body Marker",
-        singleShowIndicatorInfo = "Show a marker on your real body hitbox$newlinein single-head mode.",
-        singleIndicatorStyle = "Marker Style",
-        singleIndicatorStyleInfo = "Crown / Large Gem / Pet Lamp float above.$newlineHalo / Star mark the exact hitbox.",
+        singleNote = "Halo marks body; extra sits above/head.",
+        singleShowHalo = "Body Halo",
+        singleShowHaloInfo = "Refined golden hitbox halo on the body center.$newlineWorks cleanly even with Transcendence.",
+        singleExtraMarker = "Head / Top Marker",
+        singleExtraMarkerInfo = "Overhead: Inv. Crown, Down Arrow, Gem Arrow.$newlineHead-fill: Ghost Head, Pet Lamp, Crystal Orb.",
         singleDimHead = "Dim Head",
-        singleDimHeadInfo = "Single-head mode only:$newlineLower opacity of the orbiting head.",
+        singleDimHeadInfo = "Single-head mode only:$newlineTruly dims the whole orbiting head.",
         singleHeadAlpha = "Head Opacity",
         singleHeadAlphaInfo = "Requires Single-Head Dim Head (20% - 100%).",
-        singleDimIndicator = "Dim Marker",
-        singleDimIndicatorInfo = "Single-head mode only:$newlineLower opacity of the body marker.",
+        singleDimIndicator = "Dim Markers",
+        singleDimIndicatorInfo = "Single-head mode only:$newlineDims halo and head/top marker.",
         singleIndicatorAlpha = "Marker Opacity",
-        singleIndicatorAlphaInfo = "Requires Single-Head Dim Marker (20% - 100%).",
+        singleIndicatorAlphaInfo = "Requires Single-Head Dim Markers (20% - 100%).",
 
         -- Multi-Head
         titleMultiRule = "Multi-Head (2+)",
         multiNote = "Independent rules for 2+ heads.",
-        multiShowIndicator = "Body Marker",
-        multiShowIndicatorInfo = "Off by default since 2+ heads already$newlineframe your body center.",
-        multiIndicatorStyle = "Marker Style",
-        multiIndicatorStyleInfo = "Only applies when Multi-Head Body Marker is ON.",
-        multiDimIndicator = "Dim Marker",
-        multiDimIndicatorInfo = "Multi-head mode only:$newlineLower opacity of the body marker.",
+        multiShowHalo = "Body Halo",
+        multiShowHaloInfo = "Off by default since 2+ heads already$newlineframe your body center.",
+        multiExtraMarker = "Head / Top Marker",
+        multiExtraMarkerInfo = "Independent overhead or head-fill marker$newlinefor multi-head mode.",
+        multiDimIndicator = "Dim Markers",
+        multiDimIndicatorInfo = "Multi-head mode only:$newlineDims halo and head/top marker.",
         multiIndicatorAlpha = "Marker Opacity",
-        multiIndicatorAlphaInfo = "Requires Multi-Head Dim Marker (20% - 100%).",
+        multiIndicatorAlphaInfo = "Requires Multi-Head Dim Markers (20% - 100%).",
         coverUnusedEyes = "Cover Unused Eyes",
         coverUnusedEyesInfo = "Only 1 head fires tears.$newlineCover eyes on extra non-firing heads.",
         blindfoldStyle = "Eye Cover",
@@ -198,14 +206,17 @@ local LOCALES = {
         skipSpecialModeInfo = "Smart: Lilith/T.Lilith & Skeleton bodies.$newlineAll+Souls: also skips both Souls.",
 
         -- Extra & Fixes
+        titleCompat = "Item Compat",
+        scissorsCoverGuillotine = "Cover on Scissors",
+        scissorsCoverGuillotineInfo = "After using Scissors (c325), orbiting Guillotine$newlinehead stops shooting. Cover its eyes.",
         titleTear = "Extra (Global)",
         fixTearOrigin = "Center Tear Spawn",
         fixTearOriginInfo = "Moves normal Guillotine tear spawn point$newlineback to body center. Stats unchanged.",
         tearNote1 = "Off by default. Enable if preferred.",
-        tearNote2 = "Skips: Tractor/Knife/Sword/Fetus/Ludo",
+        tearNote2 = "Skips: Scissors/Decap/Beam/Knife/Sword/Ludo",
         titleBug = "Bug Fixes",
         fixTaintedForgottenBug = "Fix T.Forgotten",
-        fixTaintedForgottenBugInfo = "Fixes Tainted Forgotten's Guillotine head$newlinedisappearing while being held.",
+        fixTaintedForgottenBugInfo = "Fixes Tainted Forgotten's Guillotine head$newlinedisappearing or desyncing while held.",
         resetLabel = "Reset Defaults",
         resetInfo = "Reset all mod options to default values.",
     },
@@ -286,8 +297,8 @@ function ConfigModule.Create(mod, Utils)
             end
         end
         d.language = clamp(math.floor(d.language), 1, #ConfigModule.LANGUAGE_MODES)
-        d.singleIndicatorStyle = clamp(math.floor(d.singleIndicatorStyle), 1, #ConfigModule.INDICATOR_STYLES)
-        d.multiIndicatorStyle = clamp(math.floor(d.multiIndicatorStyle), 1, #ConfigModule.INDICATOR_STYLES)
+        d.singleExtraMarker = clamp(math.floor(d.singleExtraMarker), 1, #ConfigModule.EXTRA_MARKER_STYLES)
+        d.multiExtraMarker = clamp(math.floor(d.multiExtraMarker), 1, #ConfigModule.EXTRA_MARKER_STYLES)
         d.blindfoldStyle = clamp(math.floor(d.blindfoldStyle), 1, #ConfigModule.BLINDFOLD_STYLES)
         d.multiDimHeadMode = clamp(math.floor(d.multiDimHeadMode), 1, #ConfigModule.MULTI_DIM_MODES)
         d.skipSpecialMode = clamp(math.floor(d.skipSpecialMode), 1, #ConfigModule.SKIP_SPECIAL_MODES)
@@ -319,7 +330,6 @@ function ConfigModule.Create(mod, Utils)
             if ok and type(raw) == "string" and raw ~= "" then
                 local dok, decoded = pcall(json.decode, raw)
                 if dok and type(decoded) == "table" then
-                    -- 先迁移旧键名（不覆盖新键名）
                     for oldKey, newKey in pairs(LEGACY_KEY_MAP) do
                         if decoded[newKey] == nil and decoded[oldKey] ~= nil then
                             local def = ConfigModule.DEFAULT_CONFIG[newKey]
@@ -328,7 +338,6 @@ function ConfigModule.Create(mod, Utils)
                             end
                         end
                     end
-                    -- 再读取新键名
                     for k, def in pairs(ConfigModule.DEFAULT_CONFIG) do
                         if type(decoded[k]) == type(def) then
                             state.data[k] = decoded[k]
@@ -354,21 +363,20 @@ function ConfigModule.Create(mod, Utils)
         state.RefreshMCMTexts()
     end
 
-    -- 按单/多头模式分别返回指引配置
-    function state.GetIndicatorConfig(isMulti)
+    -- 返回: showHalo (bool), extraStyleId (string), indicatorAlpha (float)
+    function state.GetMarkerConfig(isMulti)
         local d = state.data
         if isMulti then
-            local styleEntry = ConfigModule.INDICATOR_STYLES[d.multiIndicatorStyle]
+            local entry = ConfigModule.EXTRA_MARKER_STYLES[d.multiExtraMarker]
             local alpha = d.multiDimIndicator and clamp(d.multiIndicatorAlpha / 100.0, 0.2, 1.0) or 1.0
-            return d.multiShowIndicator, (styleEntry and styleEntry.id or "crown"), alpha
+            return d.multiShowHalo, (entry and entry.id or "none"), alpha
         else
-            local styleEntry = ConfigModule.INDICATOR_STYLES[d.singleIndicatorStyle]
+            local entry = ConfigModule.EXTRA_MARKER_STYLES[d.singleExtraMarker]
             local alpha = d.singleDimIndicator and clamp(d.singleIndicatorAlpha / 100.0, 0.2, 1.0) or 1.0
-            return d.singleShowIndicator, (styleEntry and styleEntry.id or "crown"), alpha
+            return d.singleShowHalo, (entry and entry.id or "inv_crown"), alpha
         end
     end
 
-    -- 按单/多头模式及是否发射头分别返回头部透明度
     function state.GetHeadAlpha(isMulti, isFiringHead)
         local d = state.data
         if isMulti then
@@ -527,7 +535,7 @@ function ConfigModule.Create(mod, Utils)
             if opt then bindInfo(opt, infoKey) end
         end
 
-        -- 分页 1：单头模式（独立生效）
+        -- 分页 1：单头模式
         addChoice(SUB_SINGLE_KEY, "language", ConfigModule.LANGUAGE_MODES, "langLabel", "langInfo", function()
             state.RefreshMCMTexts()
         end)
@@ -536,19 +544,19 @@ function ConfigModule.Create(mod, Utils)
 
         ModConfigMenu.AddTitle(CAT_KEY, SUB_SINGLE_KEY, function() return state.T("titleSingleRule") end)
         ModConfigMenu.AddText(CAT_KEY, SUB_SINGLE_KEY, function() return state.T("singleNote") end)
-        addBool(SUB_SINGLE_KEY, "singleShowIndicator", "singleShowIndicator", "singleShowIndicatorInfo")
-        addChoice(SUB_SINGLE_KEY, "singleIndicatorStyle", ConfigModule.INDICATOR_STYLES, "singleIndicatorStyle", "singleIndicatorStyleInfo")
+        addBool(SUB_SINGLE_KEY, "singleShowHalo", "singleShowHalo", "singleShowHaloInfo")
+        addChoice(SUB_SINGLE_KEY, "singleExtraMarker", ConfigModule.EXTRA_MARKER_STYLES, "singleExtraMarker", "singleExtraMarkerInfo")
         addBool(SUB_SINGLE_KEY, "singleDimHead", "singleDimHead", "singleDimHeadInfo")
         addPercent(SUB_SINGLE_KEY, "singleHeadAlpha", "singleHeadAlpha", "singleHeadAlphaInfo")
         addBool(SUB_SINGLE_KEY, "singleDimIndicator", "singleDimIndicator", "singleDimIndicatorInfo")
         addPercent(SUB_SINGLE_KEY, "singleIndicatorAlpha", "singleIndicatorAlpha", "singleIndicatorAlphaInfo")
 
-        -- 分页 2：多头模式（独立生效）
+        -- 分页 2：多头模式
         ModConfigMenu.AddTitle(CAT_KEY, SUB_MULTI_KEY, function() return state.T("titleMultiRule") end)
         ModConfigMenu.AddText(CAT_KEY, SUB_MULTI_KEY, getStatusText)
         ModConfigMenu.AddText(CAT_KEY, SUB_MULTI_KEY, function() return state.T("multiNote") end)
-        addBool(SUB_MULTI_KEY, "multiShowIndicator", "multiShowIndicator", "multiShowIndicatorInfo")
-        addChoice(SUB_MULTI_KEY, "multiIndicatorStyle", ConfigModule.INDICATOR_STYLES, "multiIndicatorStyle", "multiIndicatorStyleInfo")
+        addBool(SUB_MULTI_KEY, "multiShowHalo", "multiShowHalo", "multiShowHaloInfo")
+        addChoice(SUB_MULTI_KEY, "multiExtraMarker", ConfigModule.EXTRA_MARKER_STYLES, "multiExtraMarker", "multiExtraMarkerInfo")
         addBool(SUB_MULTI_KEY, "multiDimIndicator", "multiDimIndicator", "multiDimIndicatorInfo")
         addPercent(SUB_MULTI_KEY, "multiIndicatorAlpha", "multiIndicatorAlpha", "multiIndicatorAlphaInfo")
         ModConfigMenu.AddSpace(CAT_KEY, SUB_MULTI_KEY)
@@ -559,6 +567,10 @@ function ConfigModule.Create(mod, Utils)
         addChoice(SUB_MULTI_KEY, "skipSpecialMode", ConfigModule.SKIP_SPECIAL_MODES, "skipSpecialMode", "skipSpecialModeInfo")
 
         -- 分页 3：通用与修复
+        ModConfigMenu.AddTitle(CAT_KEY, SUB_EXTRA_KEY, function() return state.T("titleCompat") end)
+        addBool(SUB_EXTRA_KEY, "scissorsCoverGuillotine", "scissorsCoverGuillotine", "scissorsCoverGuillotineInfo")
+        ModConfigMenu.AddSpace(CAT_KEY, SUB_EXTRA_KEY)
+
         ModConfigMenu.AddTitle(CAT_KEY, SUB_EXTRA_KEY, function() return state.T("titleTear") end)
         addBool(SUB_EXTRA_KEY, "fixTearOrigin", "fixTearOrigin", "fixTearOriginInfo")
         ModConfigMenu.AddText(CAT_KEY, SUB_EXTRA_KEY, function() return state.T("tearNote1") end)
